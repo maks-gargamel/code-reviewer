@@ -90,20 +90,20 @@ flowchart LR
 
 ### 1. Готовый автономный бинарник (Python не требуется)
 
-Сборки для **Linux (`x86_64`)**, **macOS (`arm64`)** и **Windows (`x86_64`)** публикуются в [GitHub Releases](https://github.com/maks-gargamel/code-reviewer-1/releases). Установщики автоматически кладут рядом команду `code-reviewer` и алиас `cr`, а также проверяют контрольную сумму `SHA-256`.
+Сборки для **Linux (`x86_64`)**, **macOS (`arm64`)** и **Windows (`x86_64`)** публикуются в [GitHub Releases](https://github.com/maks-gargamel/code-reviewer/releases). Установщики автоматически кладут рядом команду `code-reviewer` и алиас `cr`, а также проверяют контрольную сумму `SHA-256`.
 
 #### Linux / macOS (`install.sh`)
 
 Установка последнего релиза в `/usr/local/bin`:
 
 ```bash
-curl -fsSL https://raw.githubusercontent.com/maks-gargamel/code-reviewer-1/main/install.sh | sh
+curl -fsSL https://raw.githubusercontent.com/maks-gargamel/code-reviewer/main/install.sh | sh
 ```
 
 Удаление установленных бинарников:
 
 ```bash
-curl -fsSL https://raw.githubusercontent.com/maks-gargamel/code-reviewer-1/main/install.sh | sh -s -- --uninstall
+curl -fsSL https://raw.githubusercontent.com/maks-gargamel/code-reviewer/main/install.sh | sh -s -- --uninstall
 ```
 
 Поддерживаемые опции `./install.sh`:
@@ -118,13 +118,13 @@ curl -fsSL https://raw.githubusercontent.com/maks-gargamel/code-reviewer-1/main/
 Установка последнего релиза в `%LOCALAPPDATA%\Programs\code-reviewer`:
 
 ```powershell
-irm https://raw.githubusercontent.com/maks-gargamel/code-reviewer-1/main/install.ps1 | iex
+irm https://raw.githubusercontent.com/maks-gargamel/code-reviewer/main/install.ps1 | iex
 ```
 
 Удаление установленных файлов:
 
 ```powershell
-$env:CR_UNINSTALL=1; irm https://raw.githubusercontent.com/maks-gargamel/code-reviewer-1/main/install.ps1 | iex
+$env:CR_UNINSTALL=1; irm https://raw.githubusercontent.com/maks-gargamel/code-reviewer/main/install.ps1 | iex
 ```
 
 Параметры задаются через переменные окружения перед запуском:

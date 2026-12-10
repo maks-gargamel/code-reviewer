@@ -1,0 +1,129 @@
+name: Release Binaries
+
+on:
+  push:
+    tags:
+      - "v*"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+env:
+  PYTHONUTF8: "1"
+  PYTHONIOENCODING: "utf-8"
+
+jobs:
+  build:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: ubuntu-latest
+            asset: code-reviewer-linux-x86_64
+          - os: windows-latest
+            asset: code-reviewer-windows-x86_64.exe
+
+    runs-on: ${{ matrix.os }}
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install uv
+        uses: astral-sh/setup-uv@v5
+        with:
+          python-version: "3.14"
+
+      - name: Sync environment
+        run: uv sync --all-extras
+
+      - name: Build standalone binary
+        run: uv run python scripts/build_binary.py --output-name ${{ matrix.asset }} --checksum
+
+      - name: Upload artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: ${{ matrix.asset }}
+          path: dist/${{ matrix.asset }}*
+
+  build-macos:
+    continue-on-error: true
+    runs-on: macos-latest
+    outputs:
+      built: ${{ steps.upload.outcome }}
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install uv
+        uses: astral-sh/setup-uv@v5
+        with:
+          python-version: "3.14"
+
+      - name: Sync environment
+        run: uv sync --all-extras
+
+      - name: Build standalone binary
+        run: uv run python scripts/build_binary.py --output-name code-reviewer-macos-arm64 --checksum
+
+      - name: Upload artifact
+        id: upload
+        uses: actions/upload-artifact@v4
+        with:
+          name: code-reviewer-macos-arm64
+          path: dist/code-reviewer-macos-arm64*
+
+  release:
+    needs: build
+    if: startsWith(github.ref, 'refs/tags/v')
+    runs-on: ubuntu-latest
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Download Linux binary
+        uses: actions/download-artifact@v4
+        with:
+          name: code-reviewer-linux-x86_64
+          path: release-assets
+
+      - name: Download Windows binary
+        uses: actions/download-artifact@v4
+        with:
+          name: code-reviewer-windows-x86_64.exe
+          path: release-assets
+
+      - name: Prepare release assets
+        run: |
+          cp install.sh install.ps1 release-assets/
+          (cd release-assets && cat *.sha256 > SHA256SUMS.txt)
+          ls -la release-assets
+
+      - name: Publish GitHub Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if gh release view "$GITHUB_REF_NAME" >/dev/null 2>&1; then
+            gh release upload "$GITHUB_REF_NAME" release-assets/* --clobber
+          else
+            gh release create "$GITHUB_REF_NAME" release-assets/* \
+              --title "$GITHUB_REF_NAME" \
+              --generate-notes
+          fi
+
+  attach-macos:
+    needs: [release, build-macos]
+    if: startsWith(github.ref, 'refs/tags/v') && needs.build-macos.outputs.built == 'success'
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Download macOS binary
+        uses: actions/download-artifact@v4
+        with:
+          name: code-reviewer-macos-arm64
+          path: macos-assets
+
+      - name: Upload macOS binary to release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release upload "$GITHUB_REF_NAME" macos-assets/* --clobber
