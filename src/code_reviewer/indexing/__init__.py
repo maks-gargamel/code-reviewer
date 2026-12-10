@@ -22,6 +22,13 @@ from .discovery import (
 )
 from .graph import Cycle, SymbolHit, find_cycles, internal_edges, search_symbols, to_dot
 from .resolver import module_by_path, module_index, resolve_edges
+from .summarize import (
+    SummaryResult,
+    build_summary_prompt,
+    parse_summary,
+    summarize_map,
+    summarized_count,
+)
 
 __all__ = [
     "BINARY_EXTENSIONS",
@@ -33,8 +40,10 @@ __all__ = [
     "DEFAULT_MAX_FILE_BYTES",
     "DiscoveredFile",
     "DiscoveryResult",
+    "SummaryResult",
     "SymbolHit",
     "build_map",
+    "build_summary_prompt",
     "detect_source_roots",
     "discover_files",
     "find_cycles",
@@ -43,8 +52,11 @@ __all__ = [
     "map_path",
     "module_by_path",
     "module_index",
+    "parse_summary",
     "resolve_edges",
     "search_symbols",
     "stale_files",
+    "summarize_map",
+    "summarized_count",
     "to_dot",
 ]
