@@ -96,7 +96,7 @@ def map_search(
     print_search(search_symbols(repo_map, query, limit=limit), query)
 
 
-@map_app.command("export")
+@map_app.command("export", hidden=True)
 @cli_command
 def map_export(
     export_format: Annotated[

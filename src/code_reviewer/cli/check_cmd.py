@@ -20,7 +20,7 @@ from ..core.storage import (
     save_last_review,
     state_path,
 )
-from ..render.console import _s, console, err_console
+from ..render.console import _s, console, err_console, thinking_spinner
 from ..render.report import (
     findings_json,
     findings_markdown,
@@ -74,15 +74,19 @@ def check_command(
     use_last: Annotated[bool, typer.Option("--last", help="Проверить последний коммит.")] = False,
     use_since_last: Annotated[
         bool,
-        typer.Option("--since-last", help="Проверить изменения с последнего ревью."),
+        typer.Option(
+            "--since-last",
+            hidden=True,
+            help="Проверить изменения с последнего ревью.",
+        ),
     ] = False,
     commit_hash: Annotated[
         str | None,
-        typer.Option("--commit", help="Проверить конкретный коммит."),
+        typer.Option("--commit", hidden=True, help="Проверить конкретный коммит."),
     ] = None,
     range_: Annotated[
         str | None,
-        typer.Option("--range", help="Проверить диапазон коммитов A..B."),
+        typer.Option("--range", hidden=True, help="Проверить диапазон коммитов A..B."),
     ] = None,
     dry_run: Annotated[
         bool,
@@ -98,43 +102,74 @@ def check_command(
     ] = None,
     as_json: Annotated[
         bool,
-        typer.Option("--json", help="Сокращение для --format json."),
+        typer.Option("--json", hidden=True, help="Сокращение для --format json."),
     ] = False,
     no_cache: Annotated[
         bool,
-        typer.Option("--no-cache", help="Игнорировать кэш ответов модели."),
+        typer.Option("--no-cache", hidden=True, help="Игнорировать кэш ответов модели."),
     ] = False,
     no_ignore: Annotated[
         bool,
-        typer.Option("--no-ignore", help="Отключить .code-reviewerignore и inline-директивы."),
+        typer.Option(
+            "--no-ignore",
+            hidden=True,
+            help="Отключить .code-reviewerignore и inline-директивы.",
+        ),
     ] = False,
     use_baseline: Annotated[
         bool,
-        typer.Option("--baseline", help="Показывать только новые замечания (без baseline)."),
+        typer.Option(
+            "--baseline",
+            hidden=True,
+            help="Показывать только новые замечания (без baseline).",
+        ),
     ] = False,
     save_baseline_flag: Annotated[
         bool,
-        typer.Option("--save-baseline", help="Зафиксировать текущие замечания как baseline."),
+        typer.Option(
+            "--save-baseline",
+            hidden=True,
+            help="Зафиксировать текущие замечания как baseline.",
+        ),
     ] = False,
     verify: Annotated[
         bool,
-        typer.Option("--verify", help="Сверить с замечаниями прошлого ревью."),
+        typer.Option(
+            "--verify",
+            hidden=True,
+            help="Сверить с замечаниями прошлого ревью.",
+        ),
     ] = False,
     max_files: Annotated[
         int | None,
-        typer.Option("--max-files", min=1, help="Максимум проверяемых файлов."),
+        typer.Option("--max-files", min=1, hidden=True, help="Максимум проверяемых файлов."),
     ] = None,
     max_chunks: Annotated[
         int | None,
-        typer.Option("--max-chunks", min=1, help="Максимум запросов (чанков) на одно ревью."),
+        typer.Option(
+            "--max-chunks",
+            min=1,
+            hidden=True,
+            help="Максимум запросов (чанков) на одно ревью.",
+        ),
     ] = None,
     jobs: Annotated[
         int | None,
-        typer.Option("--jobs", min=1, max=32, help="Число параллельных потоков для чанков."),
+        typer.Option(
+            "--jobs",
+            min=1,
+            max=32,
+            hidden=True,
+            help="Число параллельных потоков для чанков.",
+        ),
     ] = None,
     quiet: Annotated[
         bool,
-        typer.Option("--quiet", help="Подавлять служебный и пустой вывод (для pre-commit хука)."),
+        typer.Option(
+            "--quiet",
+            hidden=True,
+            help="Подавлять служебный и пустой вывод (для pre-commit хука).",
+        ),
     ] = False,
 ) -> None:
     """Проверить изменения через LLM с учётом карты репозитория."""
@@ -241,41 +276,60 @@ def check_command(
         else (output_format or OutputFormat(str(config.output.format)))
     )
 
-    def _progress(index: int, total: int, files_count: int) -> None:
-        if (
-            total > 1
-            and selected_format == OutputFormat.TABLE
-            and output_file is None
-            and not quiet
-        ):
-            console.print(f"[dim]чанк {index}/{total}: файлов {files_count}[/dim]")
-
-    def _on_fallback(reason: str, model_name: str) -> None:
-        if not quiet:
-            err_console.print(
-                f"[yellow]Переключение на локальную модель Ollama:[/yellow] {_s(model_name)} "
-                f"[dim]({_s(reason)})[/dim]"
-            )
-
-    result = run_review(
-        root,
-        config,
-        repo_map,
-        scope=scope,
-        commit=commit,
-        range_=range_,
-        since_commit=since_commit,
-        diffset=all_diffset,
-        use_cache=not no_cache,
-        use_ignore=not no_ignore,
-        baseline_ids=baseline.ids if baseline is not None else None,
-        dry_run=dry_run,
-        max_files=max_files,
-        max_chunks=effective_max_chunks,
-        jobs=jobs or config.review.jobs,
-        progress=_progress,
-        on_fallback=_on_fallback,
+    model_label = config.llm.model.strip()
+    initial_status = (
+        f"Модель {model_label} анализирует код…"
+        if model_label
+        else "Модель анализирует код…"
     )
+    completed_chunks = 0
+    with thinking_spinner(initial_status, enabled=not quiet and not dry_run) as indicator:
+
+        def _progress(index: int, total: int, files_count: int) -> None:
+            nonlocal completed_chunks
+            completed_chunks += 1
+            if indicator is not None:
+                if total > 1:
+                    indicator.update(
+                        f"Модель анализирует код ({completed_chunks}/{total} чанков)…"
+                    )
+                return
+            if (
+                total > 1
+                and selected_format == OutputFormat.TABLE
+                and output_file is None
+                and not quiet
+            ):
+                console.print(f"[dim]чанк {index}/{total}: файлов {files_count}[/dim]")
+
+        def _on_fallback(reason: str, model_name: str) -> None:
+            if not quiet:
+                err_console.print(
+                    f"[yellow]Переключение на локальную модель Ollama:[/yellow] {_s(model_name)} "
+                    f"[dim]({_s(reason)})[/dim]"
+                )
+            if indicator is not None:
+                indicator.update(f"Модель {model_name} анализирует код…")
+
+        result = run_review(
+            root,
+            config,
+            repo_map,
+            scope=scope,
+            commit=commit,
+            range_=range_,
+            since_commit=since_commit,
+            diffset=all_diffset,
+            use_cache=not no_cache,
+            use_ignore=not no_ignore,
+            baseline_ids=baseline.ids if baseline is not None else None,
+            dry_run=dry_run,
+            max_files=max_files,
+            max_chunks=effective_max_chunks,
+            jobs=jobs or config.review.jobs,
+            progress=_progress,
+            on_fallback=_on_fallback,
+        )
 
     if result.diffset.is_empty():
         if not quiet:

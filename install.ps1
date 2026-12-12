@@ -120,4 +120,9 @@ else {
 
     Write-Host "Установлено: $TargetExe (и алиас $AliasCmd)"
     & $TargetExe --version
+
+    try {
+        & $TargetExe --install-completion | Out-Null
+        Write-Host "Автодополнение команд для PowerShell настроено (перезапустите терминал при необходимости)."
+    } catch {}
 }

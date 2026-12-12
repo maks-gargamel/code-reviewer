@@ -26,6 +26,7 @@ RootOption = Annotated[
         exists=True,
         file_okay=False,
         resolve_path=True,
+        hidden=True,
         help="Корень репозитория (по умолчанию — текущая директория или корень git).",
     ),
 ]

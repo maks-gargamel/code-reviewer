@@ -34,10 +34,68 @@ def test_help_is_localized_to_russian():
     assert "Опции" in normalized
     assert "Команды" in normalized
     assert "Показать справку и выйти." in normalized
-    assert "Установить автодополнение команд для текущей оболочки." in normalized
-    assert "Показать скрипт автодополнения для текущей оболочки" in normalized
+    assert "Показать версию программы и выйти." in normalized
     assert "Show this message and exit." not in normalized
     assert "Install completion for the current shell." not in normalized
+
+    for visible in ("init", "status", "check", "demo", "doctor", "map", "keys", "models"):
+        assert visible in res.output
+    for hidden in (
+        "mark-reviewed",
+        "eval",
+        "history",
+        "cache",
+        "install-hook",
+        "config",
+        "--install-completion",
+        "--show-completion",
+    ):
+        assert hidden not in res.output
+
+
+def test_secondary_flags_are_hidden_from_help():
+    init_help = runner.invoke(app, ["init", "--help"])
+    assert init_help.exit_code == 0, init_help.output
+    for hidden in ("--root", "--rebuild", "--ai-summary", "--summary-limit", "--jobs"):
+        assert hidden not in init_help.output
+    assert runner.invoke(app, ["init", "--ai-summary"]).exit_code == 2
+
+    check_help = runner.invoke(app, ["check", "--help"])
+    assert check_help.exit_code == 0, check_help.output
+    for visible in (
+        "--last",
+        "--all",
+        "--path",
+        "--no-tests",
+        "--yes",
+        "--dry-run",
+        "--format",
+        "--output",
+    ):
+        assert visible in check_help.output
+    for hidden in (
+        "--root",
+        "--since-last",
+        "--commit",
+        "--range",
+        "--baseline",
+        "--save-baseline",
+        "--verify",
+        "--no-cache",
+        "--no-ignore",
+        "--max-files",
+        "--max-chunks",
+        "--jobs",
+        "--quiet",
+        "--json",
+    ):
+        assert hidden not in check_help.output
+
+    map_help = runner.invoke(app, ["map", "--help"])
+    assert map_help.exit_code == 0, map_help.output
+    for visible in ("deps", "files", "outline", "cycles", "search"):
+        assert visible in map_help.output
+    assert "export" not in map_help.output
 
 
 def test_init_status_and_map_commands(project: Path, monkeypatch):

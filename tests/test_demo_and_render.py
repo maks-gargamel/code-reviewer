@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import importlib
 import json
+import time
 from io import StringIO
 from pathlib import Path
 
@@ -15,6 +16,7 @@ from code_reviewer.render.console import (
     print_outline,
     print_search,
     print_status,
+    thinking_spinner,
 )
 from code_reviewer.render.report import findings_json, findings_markdown, print_findings
 from code_reviewer.render.sarif import findings_sarif
@@ -138,3 +140,35 @@ def test_rich_rendering_escapes_brackets_safely(monkeypatch, tmp_path: Path):
     assert "[bold]разметкой[/bold]" in output
     assert "items[0] = value" in output
     assert "отклонено пост-валидацией: 1" in output
+
+
+def test_thinking_spinner_tty_and_non_tty(monkeypatch):
+    monkeypatch.setenv("TERM", "xterm-256color")
+
+    non_tty_buf = StringIO()
+    non_tty_con = Console(file=non_tty_buf, force_terminal=False, highlight=False)
+    with thinking_spinner("Модель думает…", target_console=non_tty_con) as indicator:
+        assert indicator is None
+    assert non_tty_buf.getvalue() == ""
+
+    tty_buf = StringIO()
+    tty_con = Console(file=tty_buf, force_terminal=True, highlight=False, width=120)
+    with thinking_spinner("disabled", enabled=False, target_console=tty_con) as indicator:
+        assert indicator is None
+    assert tty_buf.getvalue() == ""
+
+    with thinking_spinner(
+        "Модель [bold]думает[/bold]…",
+        target_console=tty_con,
+    ) as indicator:
+        assert indicator is not None
+        time.sleep(0.35)
+        indicator.update("Чанк [1/2]")
+        time.sleep(0.35)
+
+    output = tty_buf.getvalue()
+    seen_frames = [frame for frame in ("-", "\\", "|", "/") if frame in output]
+    assert len(seen_frames) >= 2, output
+    assert "[bold]думает[/bold]" in output
+    assert "[1/2]" in output
+

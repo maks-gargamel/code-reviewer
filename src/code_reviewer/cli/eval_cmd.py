@@ -10,7 +10,7 @@ import typer
 from ..core.config import Config
 from ..core.errors import AppError
 from ..llm.client import client_from_config
-from ..render.console import _s, console
+from ..render.console import _s, console, thinking_spinner
 from ..render.views import eval_json, print_demo, print_eval
 from ..workflows.demo import DEMO_FILE, run_demo
 from ..workflows.eval import (
@@ -75,21 +75,26 @@ def eval_command(
 
     client = client_from_config(config, root)
 
-    def _progress(index: int, total: int, name: str) -> None:
-        if not as_json:
-            console.print(f"[dim][{index}/{total}] {_s(name)}[/dim]")
+    selected_total = min(len(cases), max_cases) if max_cases else len(cases)
+    with thinking_spinner(f"Eval (0/{selected_total}): подготовка…") as indicator:
 
-    report = run_eval(
-        cases,
-        config,
-        client,
-        tolerance=tolerance,
-        use_cache=not no_cache,
-        cache_dir=eval_cache_dir(root),
-        max_cases=max_cases,
-        jobs=jobs or config.review.jobs,
-        progress=_progress,
-    )
+        def _progress(index: int, total: int, name: str) -> None:
+            if indicator is not None:
+                indicator.update(f"Eval ({index}/{total}): {name}…")
+            elif not as_json:
+                console.print(f"[dim][{index}/{total}] {_s(name)}[/dim]")
+
+        report = run_eval(
+            cases,
+            config,
+            client,
+            tolerance=tolerance,
+            use_cache=not no_cache,
+            cache_dir=eval_cache_dir(root),
+            max_cases=max_cases,
+            jobs=jobs or config.review.jobs,
+            progress=_progress,
+        )
 
     if as_json:
         typer.echo(eval_json(report))

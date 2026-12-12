@@ -170,3 +170,10 @@ run_priv ln -sf "$INSTALL_DIR/code-reviewer" "$INSTALL_DIR/cr"
 
 echo "Установлено: $INSTALL_DIR/code-reviewer (и алиас $INSTALL_DIR/cr)"
 "$INSTALL_DIR/code-reviewer" --version
+
+if [ "$(id -u)" -ne 0 ]; then
+    "$INSTALL_DIR/code-reviewer" --install-completion >/dev/null 2>&1 || true
+    if "$INSTALL_DIR/cr" --install-completion >/dev/null 2>&1; then
+        echo "Автодополнение команд для code-reviewer и cr настроено (перезапустите терминал при необходимости)."
+    fi
+fi

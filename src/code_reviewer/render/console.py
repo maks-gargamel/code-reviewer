@@ -2,12 +2,15 @@
 
 from __future__ import annotations
 
+from collections.abc import Iterator
+from contextlib import contextmanager
 from pathlib import Path
 from typing import Any
 
 from rich.console import Console
 from rich.markup import escape
 from rich.panel import Panel
+from rich.status import Status
 from rich.table import Table
 from rich.tree import Tree
 
@@ -17,6 +20,41 @@ from ..indexing.graph import Cycle, SymbolHit
 
 console = Console(highlight=False, soft_wrap=False)
 err_console = Console(stderr=True, highlight=False, soft_wrap=False)
+THINKING_SPINNER = "line"
+
+
+class ThinkingIndicator:
+    """Обёртка над активным Rich-спиннером с безопасным экранированием текста."""
+
+    __slots__ = ("_status",)
+
+    def __init__(self, status: Status) -> None:
+        self._status = status
+
+    def update(self, message: str) -> None:
+        """Обновить текст рядом со спиннером."""
+        self._status.update(_s(message))
+
+
+@contextmanager
+def thinking_spinner(
+    message: str = "Модель анализирует код…",
+    *,
+    enabled: bool = True,
+    target_console: Console | None = None,
+) -> Iterator[ThinkingIndicator | None]:
+    """Показать вращающийся индикатор (`- \\ | /`) в stderr, пока отвечает LLM."""
+    active_console = target_console or err_console
+    if not enabled or not active_console.is_terminal or active_console.is_dumb_terminal:
+        yield None
+        return
+
+    with active_console.status(
+        _s(message),
+        spinner=THINKING_SPINNER,
+        spinner_style="cyan",
+    ) as status:
+        yield ThinkingIndicator(status)
 
 
 def _s(value: object) -> str:

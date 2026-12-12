@@ -3,6 +3,8 @@
 from __future__ import annotations
 
 from .console import (
+    THINKING_SPINNER,
+    ThinkingIndicator,
     _s,
     console,
     err_console,
@@ -15,6 +17,7 @@ from .console import (
     print_outline,
     print_search,
     print_status,
+    thinking_spinner,
 )
 from .report import (
     findings_json,
@@ -40,6 +43,8 @@ from .views import (
 )
 
 __all__ = [
+    "THINKING_SPINNER",
+    "ThinkingIndicator",
     "_s",
     "console",
     "err_console",
@@ -70,4 +75,5 @@ __all__ = [
     "print_search",
     "print_status",
     "print_verify",
+    "thinking_spinner",
 ]

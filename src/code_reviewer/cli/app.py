@@ -3,7 +3,9 @@
 from __future__ import annotations
 
 import io
+import os
 import sys
+from pathlib import Path
 from typing import Annotated, Any
 
 import typer
@@ -77,12 +79,29 @@ def _version_callback(value: bool) -> None:
         raise typer.Exit()
 
 
+_SUPPORTED_COMPLETION_SHELLS = frozenset({"bash", "zsh", "fish", "powershell", "pwsh"})
+
+
+def _detect_completion_shell() -> str | None:
+    detected = typer.completion._get_shell_name()
+    if detected in _SUPPORTED_COMPLETION_SHELLS:
+        return str(detected)
+    env_shell = Path(os.environ.get("SHELL", "")).name.lower()
+    if env_shell in _SUPPORTED_COMPLETION_SHELLS:
+        return env_shell
+    return None
+
+
 def _install_completion_callback(ctx: typer.Context, value: bool) -> None:
     if not value or ctx.resilient_parsing:
         return
     prog_name = ctx.find_root().info_name or "code-reviewer"
     complete_var = f"_{prog_name.replace('-', '_').upper()}_COMPLETE"
-    shell, path = typer.completion.install(prog_name=prog_name, complete_var=complete_var)
+    shell, path = typer.completion.install(
+        shell=_detect_completion_shell(),
+        prog_name=prog_name,
+        complete_var=complete_var,
+    )
     typer.secho(f"Автодополнение для {shell} установлено в {path}", fg="green")
     typer.echo("Изменения вступят в силу после перезапуска терминала.")
     raise typer.Exit()
@@ -114,6 +133,7 @@ def main(
             "--install-completion",
             callback=_install_completion_callback,
             is_eager=True,
+            hidden=True,
             help="Установить автодополнение команд для текущей оболочки.",
         ),
     ] = False,
@@ -123,6 +143,7 @@ def main(
             "--show-completion",
             callback=_show_completion_callback,
             is_eager=True,
+            hidden=True,
             help=(
                 "Показать скрипт автодополнения для текущей оболочки "
                 "(для просмотра или ручной настройки)."
@@ -137,16 +158,16 @@ def main(
 app.command("init")(init_command)
 app.command("status")(status_command)
 app.command("check")(check_command)
-app.command("mark-reviewed")(mark_reviewed_command)
+app.command("mark-reviewed", hidden=True)(mark_reviewed_command)
 app.command("demo")(demo_command)
-app.command("eval")(eval_command)
-app.command("history")(history_command)
-app.command("cache")(cache_command)
-app.command("install-hook")(install_hook_command)
+app.command("eval", hidden=True)(eval_command)
+app.command("history", hidden=True)(history_command)
+app.command("cache", hidden=True)(cache_command)
+app.command("install-hook", hidden=True)(install_hook_command)
 app.command("doctor")(doctor_command)
 
 app.add_typer(map_app, name="map")
-app.add_typer(config_app, name="config")
+app.add_typer(config_app, name="config", hidden=True)
 app.add_typer(keys_app, name="keys")
 app.add_typer(models_app, name="models")
 
