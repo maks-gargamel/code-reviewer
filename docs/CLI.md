@@ -1,102 +1,85 @@
 # Справочник CLI `code-reviewer` (`cr`)
 
-Обе точки входа (`code-reviewer` и `cr`) идентичны.
+Обе точки входа (`code-reviewer` и `cr`) идентичны. Глобальные опции: `-v` / `--version` и `-h` / `--help` (показывает полное дерево команд, подкоманд и опций).
 
 ## Коды возврата
 
 | Код | Значение |
 |---|---|
 | `0` | Успешное выполнение (или находки ниже порога `output.fail_on`) |
-| `1` | Найдены замечания `>= output.fail_on`, `eval` ниже `--fail-under` или `doctor` выявил критическую ошибку (`FAIL`) |
+| `1` | Найдены замечания `>= output.fail_on` или `doctor` выявил критическую ошибку (`FAIL`) |
 | `2` | Ошибка аргументов, конфигурации, git, отсутствующей карты или LLM API |
 
-## Основные команды
+## Команды
 
 ### `init` и `status`
 
 ```bash
-code-reviewer init [--root DIR] [--rebuild] [--ai-summary] [--summary-limit N] [--jobs N]
-code-reviewer status [--root DIR] [--json]
+code-reviewer init
+code-reviewer status [--json]
 ```
 
-- `init` строит или инкрементально обновляет `.code-reviewer/map.json`, добавляет `.code-reviewer/` в `.gitignore` и при наличии коммитов автоматически фиксирует первый `HEAD` как точку отсчёта для `--since-last`. Без `--ai-summary` модель не вызывается.
-- `status` показывает текущую ветку, `HEAD`, статистику карты, список устаревших файлов и время последнего ревью.
-
-### `check` и `mark-reviewed`
-
-```bash
-code-reviewer check [--root DIR]
-                    [--all [-p|--path PATH]... [--no-tests] [-y|--yes]
-                     | --last | --since-last | --commit REF | --range A..B]
-                    [--dry-run] [--format table|json|md|sarif] [--output FILE] [--json]
-                    [--no-cache] [--no-ignore] [--baseline | --save-baseline] [--verify]
-                    [--max-files N] [--max-chunks N] [--jobs N] [--quiet]
-code-reviewer mark-reviewed [--root DIR]
-```
-
-- Без указания области проверки берутся staged-изменения (если они есть), иначе working tree + новые (untracked) файлы.
-- `--all` сканирует весь репозиторий по карте (пропуская документацию/конфиги без явного `-p`), с `--dry-run` заранее показывает таблицу чанков, попадания в кэш и число запросов к API, а при `> 10` некэшированных запросах к удалённому API требует подтверждения (или `-y` / `--max-chunks`).
-- `--dry-run` показывает собранные system/user промпты (или план `--all`) и оценку токенов без сетевых вызовов.
-- `--quiet` подавляет служебный вывод и выводит результат только при наличии замечаний (удобно для pre-commit хука).
-- Каждое замечание проходит двухуровневую пост-валидацию (`filter_to_paths` → `validate_evidence` с проверкой строки ±2 и дословной цитаты `evidence`); отклонённые замечания учитываются в отчёте и истории (`rejected`).
-- `mark-reviewed` фиксирует текущий `HEAD` как `last_reviewed_commit` без обращения к модели.
+- `init` строит или инкрементально обновляет `.code-reviewer/map.json`, создаёт шаблон `.code-reviewer/config.toml` и добавляет `.code-reviewer/` в `.gitignore`. Работает полностью локально, без вызовов LLM.
+- `status` показывает текущую ветку, `HEAD`, статистику карты, список устаревших файлов и время последнего ревью (`--json` выводит в формате JSON).
 
 ### `map` — навигация по карте и графу
 
 ```bash
-code-reviewer map deps PATH [--depth N] [--root DIR]
-code-reviewer map files [--lang LANG] [--limit N] [--root DIR]
-code-reviewer map outline PATH [--root DIR]
-code-reviewer map cycles [--root DIR]
-code-reviewer map search QUERY [--limit N] [--root DIR]
-code-reviewer map export [--format dot] [--output FILE] [--focus PATH] [--depth N] [--root DIR]
+code-reviewer map files [--lang LANG] [--limit N]
+code-reviewer map outline PATH
+code-reviewer map deps PATH [--depth N]
+code-reviewer map cycles
+code-reviewer map search QUERY [--limit N]
 ```
 
-### `demo` и `eval`
+Все подкоманды работают локально по `.code-reviewer/map.json` без обращений к LLM.
+
+### `check` — запуск AI-ревью
 
 ```bash
-code-reviewer demo
-code-reviewer eval [--root DIR] [--cases DIR] [--tolerance N] [--max-cases N] [--jobs N] [--fail-under F] [--no-cache] [--json]
+code-reviewer check [--last | --all [-p|--path PATH]... [--no-tests] [-y|--yes]]
+                    [--dry-run] [--format table|json|md] [--output FILE]
 ```
 
-- `demo` запускает пайплайн на встроенном примере с SQL-инъекцией и записанным ответом (без ключа, сети и `git`).
-- `eval` прогоняет кейсы из `./evals` (или `--cases`) и считает micro-average `precision`, `recall`, `F1`, 95% ДИ Уилсона, `dataset_version` и `incomplete_cases`.
+- Без указания области проверки берутся staged-изменения (если индекс не пуст), иначе working tree + новые (untracked) текстовые файлы.
+- `--last` проверяет последний коммит (`HEAD`).
+- `--all` сканирует весь репозиторий по карте (пропуская документацию/конфиги без явного `-p`), с `--dry-run` заранее показывает таблицу чанков, попадания в кэш и число запросов к API, а при `> 10` некэшированных запросах к удалённому API требует подтверждения (или `-y`).
+- `--dry-run` показывает собранные system/user промпты (или план `--all`) и оценку токенов без сетевых вызовов.
+- `--format table|json|md` задаёт формат отчёта; `--output FILE` сохраняет результат в файл (при `table` записывается Markdown).
+- Каждое замечание проходит двухуровневую пост-валидацию (`filter_to_paths` → `validate_evidence` с проверкой строки `±2` и дословной цитаты `evidence`); отклонённые замечания учитываются в отчёте (`rejected`).
 
 ### `keys` — управление API-ключами
 
 ```bash
-code-reviewer keys add [KEY] [-c|--comment TEXT] [--stdin] [--root DIR]
-code-reviewer keys list [--root DIR] [--json]
-code-reviewer keys remove INDEX [--root DIR]
-code-reviewer keys clear [--root DIR]
+code-reviewer keys add [KEY] [-c|--comment TEXT] [--stdin]
+code-reviewer keys list [--json]
+code-reviewer keys remove INDEX
+code-reviewer keys clear
 ```
 
 - `keys add` без аргумента запрашивает ключ скрытым вводом (не остаётся в истории shell); флаг `--stdin` читает ключ из стандартного ввода.
 - Файл `.code-reviewer/keys.txt` записывается атомарно с правами `0600`, а `.code-reviewer/` при необходимости добавляется в `.gitignore`.
 - `keys list` и `keys list --json` отображают ключи только в маскированном виде (исходные значения никогда не печатаются).
 
-### `models` — локальные модели (Ollama) и fallback
+### `models` — локальные модели Ollama и fallback
 
 ```bash
-code-reviewer models add NAME [-p|--params PARAMS] [-u|--url URL] [-c|--comment TEXT] [--use] [--project] [--root DIR]
-code-reviewer models list [--json] [--project] [--root DIR]
-code-reviewer models use NAME_OR_INDEX [--project] [--root DIR]
-code-reviewer models remove NAME_OR_INDEX [--project] [--root DIR]
-code-reviewer models clear [--project] [--root DIR]
-code-reviewer models ollama [-u|--url URL] [--root DIR]
+code-reviewer models add NAME [--use]
+code-reviewer models list [--json]
+code-reviewer models use TARGET
+code-reviewer models remove TARGET
+code-reviewer models clear
 ```
 
 - По умолчанию для ревью используются API-ключи (`keys`). Если ключей нет или все ключи исчерпаны/недоступны, `code-reviewer` автоматически переключается на активную локальную модель Ollama (если она добавлена через `models add` и `llm.fallback_to_local = true`).
-- По умолчанию реестр хранится глобально (`~/.config/code-reviewer/local-models.json`), флаг `--project` использует `.code-reviewer/local-models.json`.
+- Реестр моделей хранится в `~/.config/code-reviewer/local-models.json`.
 
-### Обслуживание, конфиг и CI
+### `demo` и `doctor`
 
 ```bash
-code-reviewer config show [--root DIR] [--json]
-code-reviewer config check [--root DIR]
-code-reviewer config init [--root DIR] [--force]
-code-reviewer history [--root DIR] [--limit N] [--json]
-code-reviewer cache [--root DIR] [--clean] [--json]
-code-reviewer install-hook [--root DIR] [--force] [--uninstall]
-code-reviewer doctor [--root DIR]
+code-reviewer demo
+code-reviewer doctor
 ```
+
+- `demo` запускает полный цикл пайплайна на встроенном примере с SQL-инъекцией и записанным ответом (без ключа, сети и `git`).
+- `doctor` проверяет Python (`>= 3.12`), Git, корень репозитория, валидность конфига, карту, `tree-sitter`, грамматики, API-ключи и активную локальную модель Ollama.
