@@ -16,9 +16,10 @@ runner = CliRunner()
 
 
 def test_version_and_demo():
-    ver = runner.invoke(app, ["--version"])
-    assert ver.exit_code == 0
-    assert "code-reviewer, version" in ver.output
+    for flag in ("--version", "-v", "-V"):
+        ver = runner.invoke(app, [flag])
+        assert ver.exit_code == 0, ver.output
+        assert "code-reviewer, version" in ver.output
 
     demo = runner.invoke(app, ["demo"])
     assert demo.exit_code == 0, demo.output
@@ -35,22 +36,78 @@ def test_help_is_localized_to_russian():
     assert "Команды" in normalized
     assert "Показать справку и выйти." in normalized
     assert "Показать версию программы и выйти." in normalized
+    assert "-v, --version" in normalized
+    assert "-V" not in normalized
     assert "Show this message and exit." not in normalized
     assert "Install completion for the current shell." not in normalized
 
-    for visible in ("init", "status", "check", "demo", "doctor", "map", "keys", "models"):
-        assert visible in res.output
+    for visible in (
+        "init",
+        "status",
+        "check",
+        "demo",
+        "doctor",
+        "map",
+        "keys",
+        "models",
+        "--all",
+        "--path",
+        "--no-tests",
+        "--yes",
+        "--last",
+        "--dry-run",
+        "--format",
+        "--output",
+        "map deps",
+        "map files",
+        "map outline",
+        "map cycles",
+        "map search",
+        "keys add",
+        "keys list",
+        "models add",
+        "models list",
+        "models use",
+        "models remove",
+        "models clear",
+        "--use",
+        "--depth",
+        "--lang",
+    ):
+        assert visible in normalized
+
     for hidden in (
         "mark-reviewed",
         "eval",
         "history",
         "cache",
         "install-hook",
-        "config",
+        "map export",
+        "models ollama",
         "--install-completion",
         "--show-completion",
+        "--root",
+        "--rebuild",
+        "--ai-summary",
+        "--since-last",
+        "--commit",
+        "--range",
+        "--baseline",
+        "--save-baseline",
+        "--verify",
+        "--no-cache",
+        "--no-ignore",
+        "--max-files",
+        "--max-chunks",
+        "--jobs",
+        "--quiet",
+        "--project",
+        "--params",
+        "--url",
     ):
-        assert hidden not in res.output
+        assert hidden not in normalized
+
+    assert "config" not in normalized
 
 
 def test_secondary_flags_are_hidden_from_help():
@@ -96,6 +153,18 @@ def test_secondary_flags_are_hidden_from_help():
     for visible in ("deps", "files", "outline", "cycles", "search"):
         assert visible in map_help.output
     assert "export" not in map_help.output
+
+    models_help = runner.invoke(app, ["models", "--help"])
+    assert models_help.exit_code == 0, models_help.output
+    for visible in ("add", "list", "use", "remove", "clear"):
+        assert visible in models_help.output
+    assert "ollama" not in models_help.output
+
+    models_add_help = runner.invoke(app, ["models", "add", "--help"])
+    assert models_add_help.exit_code == 0, models_add_help.output
+    assert "--use" in models_add_help.output
+    for hidden in ("--params", "--url", "--comment", "--project", "--root"):
+        assert hidden not in models_add_help.output
 
 
 def test_init_status_and_map_commands(project: Path, monkeypatch):

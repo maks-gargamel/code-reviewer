@@ -12,6 +12,9 @@ import typer
 import typer.completion
 import typer.core
 import typer.rich_utils
+from rich.console import Console
+from rich.panel import Panel
+from rich.table import Table
 
 from .. import __version__
 from ..core.errors import AppError
@@ -64,8 +67,120 @@ def _configure_russian_typer() -> None:
 
 _configure_russian_typer()
 
+
+def _format_option_label(param: typer.core.TyperOption, ctx: Any) -> str:
+    opts = sorted(param.opts, key=lambda opt: (opt.startswith("--"), opt))
+    base = ", ".join(opts)
+    if not param.is_flag:
+        type_str = param.display_type_rich(ctx=ctx)
+        if type_str:
+            return f"[green]{_s(base)}[/green] [dim]{_s(type_str)}[/dim]"
+    return f"[green]{_s(base)}[/green]"
+
+
+def _format_cmd_label(prefix: str, cmd: Any) -> str:
+    args: list[str] = []
+    for param in cmd.params:
+        if isinstance(param, typer.core.TyperArgument) and not getattr(param, "hidden", False):
+            raw = str(getattr(param, "display_name_raw", param.name or "")).upper()
+            args.append(raw if param.required else f"[{raw}]")
+    label = f"[bold cyan]{_s(prefix)}[/bold cyan]"
+    if args:
+        label += " " + " ".join(f"[yellow]{_s(arg)}[/yellow]" for arg in args)
+    return label
+
+
+def _visible_options(cmd: Any) -> list[typer.core.TyperOption]:
+    return [
+        param
+        for param in cmd.params
+        if isinstance(param, typer.core.TyperOption)
+        and not getattr(param, "hidden", False)
+        and not any(opt in ("-h", "--help") for opt in param.opts)
+    ]
+
+
+def _append_command_rows(
+    rows: list[tuple[str, str]],
+    prefix: str,
+    cmd: Any,
+    ctx: Any,
+) -> None:
+    rows.append((_format_cmd_label(prefix, cmd), _s((cmd.help or "").strip())))
+    for opt in _visible_options(cmd):
+        rows.append(
+            (
+                f"  {_format_option_label(opt, ctx)}",
+                f"[dim]{_s((opt.help or '').strip())}[/dim]",
+            )
+        )
+
+
+def _build_panel(title: str, rows: list[tuple[str, str]]) -> Panel:
+    table = Table.grid(padding=(0, 2), expand=True)
+    table.add_column(no_wrap=True, min_width=24)
+    table.add_column(ratio=1, overflow="fold")
+    for left, right in rows:
+        table.add_row(left, right)
+    return Panel(table, title=title, title_align="left", border_style="dim")
+
+
+class _FullHelpGroup(typer.core.TyperGroup):
+    """Корневая группа CLI с выводом всех команд, подкоманд и их опций в `cr --help`."""
+
+    def format_help(self, ctx: Any, formatter: Any) -> None:
+        del formatter
+        out = Console(highlight=False)
+        out.print()
+        out.print(f"[bold]Usage:[/bold] {_s(ctx.command_path)} [OPTIONS] COMMAND [ARGS]...")
+        if self.help:
+            out.print(f"\n{_s(self.help.strip())}\n")
+
+        root_rows = [
+            (_format_option_label(param, ctx), _s((param.help or "").strip()))
+            for param in self.get_params(ctx)
+            if isinstance(param, typer.core.TyperOption) and not getattr(param, "hidden", False)
+        ]
+        if root_rows:
+            out.print(_build_panel("Опции", root_rows))
+
+        leaf_cmds: list[tuple[str, Any]] = []
+        group_cmds: list[tuple[str, typer.core.TyperGroup]] = []
+        for name in self.list_commands(ctx):
+            cmd = self.get_command(ctx, name)
+            if cmd is None or cmd.hidden:
+                continue
+            if isinstance(cmd, typer.core.TyperGroup):
+                group_cmds.append((name, cmd))
+            else:
+                leaf_cmds.append((name, cmd))
+
+        if leaf_cmds:
+            leaf_rows: list[tuple[str, str]] = []
+            for name, cmd in leaf_cmds:
+                _append_command_rows(leaf_rows, name, cmd, ctx)
+            out.print(_build_panel("Команды", leaf_rows))
+
+        for gname, gcmd in group_cmds:
+            sub_rows: list[tuple[str, str]] = []
+            for sname in gcmd.list_commands(ctx):
+                scmd = gcmd.get_command(ctx, sname)
+                if scmd is None or scmd.hidden:
+                    continue
+                _append_command_rows(sub_rows, f"{gname} {sname}", scmd, ctx)
+            if sub_rows:
+                ghelp = (gcmd.help or "").strip()
+                title = (
+                    f"[bold]{_s(gname)}[/bold] — {_s(ghelp)}"
+                    if ghelp
+                    else f"[bold]{_s(gname)}[/bold]"
+                )
+                out.print(_build_panel(title, sub_rows))
+
+
 app = typer.Typer(
     name="code-reviewer",
+    cls=_FullHelpGroup,
     help="Локальный AI код-ревьюер с картой репозитория и графом зависимостей.",
     no_args_is_help=True,
     add_completion=False,
@@ -120,11 +235,20 @@ def main(
     version: Annotated[
         bool,
         typer.Option(
-            "-V",
+            "-v",
             "--version",
             callback=_version_callback,
             is_eager=True,
             help="Показать версию программы и выйти.",
+        ),
+    ] = False,
+    version_alias: Annotated[
+        bool,
+        typer.Option(
+            "-V",
+            callback=_version_callback,
+            is_eager=True,
+            hidden=True,
         ),
     ] = False,
     install_completion: Annotated[
@@ -152,7 +276,7 @@ def main(
     ] = False,
 ) -> None:
     """Локальный AI код-ревьюер с картой репозитория."""
-    del version, install_completion, show_completion
+    del version, version_alias, install_completion, show_completion
 
 
 app.command("init")(init_command)

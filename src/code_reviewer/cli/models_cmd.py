@@ -59,16 +59,22 @@ def models_add(
         typer.Option(
             "-p",
             "--params",
+            hidden=True,
             help="Размер / число параметров (необязательно; определяется из тега после ':').",
         ),
     ] = "",
     url: Annotated[
         str,
-        typer.Option("-u", "--url", help="Свой OpenAI-совместимый URL Ollama (необязательно)."),
+        typer.Option(
+            "-u",
+            "--url",
+            hidden=True,
+            help="Свой OpenAI-совместимый URL Ollama (необязательно).",
+        ),
     ] = "",
     comment: Annotated[
         str,
-        typer.Option("-c", "--comment", help="Необязательный комментарий к модели."),
+        typer.Option("-c", "--comment", hidden=True, help="Необязательный комментарий к модели."),
     ] = "",
     activate: Annotated[
         bool,
@@ -78,6 +84,7 @@ def models_add(
         bool,
         typer.Option(
             "--project",
+            hidden=True,
             help="Сохранить в реестр проекта (.code-reviewer/) вместо глобального.",
         ),
     ] = False,
@@ -115,7 +122,11 @@ def models_list(
     ] = False,
     project: Annotated[
         bool,
-        typer.Option("--project", help="Показать реестр текущего проекта (.code-reviewer/)."),
+        typer.Option(
+            "--project",
+            hidden=True,
+            help="Показать реестр текущего проекта (.code-reviewer/).",
+        ),
     ] = False,
     root_option: RootOption = None,
 ) -> None:
@@ -151,7 +162,7 @@ def models_use(
     ],
     project: Annotated[
         bool,
-        typer.Option("--project", help="Переключить модель в реестре проекта."),
+        typer.Option("--project", hidden=True, help="Переключить модель в реестре проекта."),
     ] = False,
     root_option: RootOption = None,
 ) -> None:
@@ -174,7 +185,7 @@ def models_remove(
     ],
     project: Annotated[
         bool,
-        typer.Option("--project", help="Удалить модель из реестра проекта."),
+        typer.Option("--project", hidden=True, help="Удалить модель из реестра проекта."),
     ] = False,
     root_option: RootOption = None,
 ) -> None:
@@ -195,7 +206,7 @@ def models_remove(
 def models_clear(
     project: Annotated[
         bool,
-        typer.Option("--project", help="Очистить реестр текущего проекта."),
+        typer.Option("--project", hidden=True, help="Очистить реестр текущего проекта."),
     ] = False,
     root_option: RootOption = None,
 ) -> None:
@@ -209,7 +220,7 @@ def models_clear(
     console.print(f"[green]Удалено моделей:[/green] {removed} ({_s(store_path)})")
 
 
-@models_app.command("ollama")
+@models_app.command("ollama", hidden=True)
 @cli_command
 def models_ollama(
     url: Annotated[
