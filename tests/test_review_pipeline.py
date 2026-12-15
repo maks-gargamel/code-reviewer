@@ -223,7 +223,10 @@ def test_pipeline_blocks_remote_on_secrets_when_enabled(project: Path) -> None:
     from code_reviewer.core.errors import LLMError
 
     repo_map = build_map(project, Config()).repo_map
-    diffset = _diffset("pkg/utils.py", 'TOKEN = "ghp_1234567890abcdefghij1234567890abcd"\n')
+    diffset = _diff_for_utils(
+        'TOKEN = "empty"\n',
+        'TOKEN = "ghp_1234567890abcdefghij1234567890abcd"\n',
+    )
     client = StubClient('{"findings": []}')
 
     remote_cfg = Config()
