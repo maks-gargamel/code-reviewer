@@ -71,6 +71,7 @@ fetch_grammars = true        # дозагружать недостающие г�
 [privacy]
 redact_secrets = true        # маскировать секреты и токены перед отправкой
 warn_on_remote = true        # предупреждать при первой отправке кода во внешний API
+block_on_secrets = false     # блокировать отправку в облако при обнаружении секретов
 """
 
 KNOWN_KEYS: dict[str, set[str]] = {
@@ -98,7 +99,7 @@ KNOWN_KEYS: dict[str, set[str]] = {
     },
     "output": {"format", "fail_on"},
     "map": {"ignore", "max_file_bytes", "fetch_grammars"},
-    "privacy": {"redact_secrets", "warn_on_remote"},
+    "privacy": {"redact_secrets", "warn_on_remote", "block_on_secrets"},
 }
 
 
@@ -144,6 +145,7 @@ class MapConfig(_BaseSection):
 class PrivacyConfig(_BaseSection):
     redact_secrets: bool = True
     warn_on_remote: bool = True
+    block_on_secrets: bool = False
 
 
 class Config(_BaseSection):

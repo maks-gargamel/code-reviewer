@@ -9,6 +9,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 
 from ..core.config import CACHE_DIR, Config, service_dir
+from ..core.errors import LLMError
 from ..core.models import Finding, RepoMap
 from ..core.storage import ResponseCache, cache_key
 from ..llm.client import FallbackCallback, client_from_config
@@ -181,6 +182,13 @@ def run_review(
 
     if active_client is not None and pending:
         is_local = getattr(active_client, "is_local", config.is_local_llm())
+        if not is_local and config.privacy.block_on_secrets and result.redactions > 0:
+            raise LLMError(
+                f"обнаружены потенциальные секреты ({result.redactions}): отправка в облачный API "
+                "заблокирована (privacy.block_on_secrets = true). "
+                "Переключитесь на локальный режим Ollama (`cr models add <модель>`) "
+                "или удалите секреты из diff."
+            )
         if not is_local and config.privacy.warn_on_remote:
             result.remote_warning_needed = True
 

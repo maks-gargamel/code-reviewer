@@ -215,3 +215,26 @@ def test_review_rejects_fabricated_evidence_and_counts_rejected(project: Path):
     )
     assert [item.message for item in res.findings] == ["Валидное замечание"]
     assert res.rejected == 3
+
+
+def test_pipeline_blocks_remote_on_secrets_when_enabled(project: Path) -> None:
+    import pytest
+
+    from code_reviewer.core.errors import LLMError
+
+    repo_map = build_map(project, Config()).repo_map
+    diffset = _diffset("pkg/utils.py", 'TOKEN = "ghp_1234567890abcdefghij1234567890abcd"\n')
+    client = StubClient('{"findings": []}')
+
+    remote_cfg = Config()
+    remote_cfg.privacy.block_on_secrets = True
+    with pytest.raises(LLMError, match="заблокирована"):
+        run_review(project, remote_cfg, repo_map, diffset=diffset, client=client, use_cache=False)
+    assert client.calls == 0
+
+    local_cfg = Config()
+    local_cfg.llm.provider = "ollama"
+    local_cfg.privacy.block_on_secrets = True
+    res = run_review(project, local_cfg, repo_map, diffset=diffset, client=client, use_cache=False)
+    assert res.redactions >= 1
+    assert client.calls == 1
